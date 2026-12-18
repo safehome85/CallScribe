@@ -678,7 +678,7 @@ def is_whisper_hallucination(text: str, initial_prompt: str | None = None) -> bo
     return False
 
 
-ALLOWED_AUTO_LANGUAGES = frozenset({"ru", "kk", "en"})
+ALLOWED_AUTO_LANGUAGES = frozenset({"ru", "kk", "en", "russian", "kazakh", "english"})
 
 
 class Transcriber:
