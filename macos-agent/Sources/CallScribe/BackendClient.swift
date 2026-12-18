@@ -112,7 +112,19 @@ final class BackendClient {
     }
 
     func listActionItems(onlyOpen: Bool = false) async throws -> [TrackedActionItem] {
-        try await get("api/action-items?only_open=\(onlyOpen ? "true" : "false")")
+        var components = URLComponents(
+            url: baseURL.appendingPathComponent("api/action-items"),
+            resolvingAgainstBaseURL: false
+        )!
+        components.queryItems = [
+            URLQueryItem(name: "only_open", value: onlyOpen ? "true" : "false")
+        ]
+        var request = URLRequest(url: components.url!)
+        request.httpMethod = "GET"
+        request.timeoutInterval = Self.defaultTimeout
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        let data = try await perform(request)
+        return try decoder.decode([TrackedActionItem].self, from: data)
     }
 
     func updateActionItem(_ itemID: Int, isDone: Bool) async throws -> TrackedActionItem {

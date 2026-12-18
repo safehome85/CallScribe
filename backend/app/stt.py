@@ -42,11 +42,7 @@ CHANNEL_SPEAKERS: dict[str, str] = {
     "system": "Собеседник",
 }
 VALID_CHANNELS = frozenset(CHANNEL_SPEAKERS)
-DEFAULT_INITIAL_PROMPT = (
-    "Сәлем, рахмет, кездесу, тапсырма, дедлайн, "
-    "IT, API, backend, frontend, Kubernetes, Docker, "
-    "деплой, релиз, созвон, бэклог, спринт"
-)
+DEFAULT_INITIAL_PROMPT = ""
 RAW_AUDIO_SUBDIR = "raw_audio"
 AUDIO_SUBDIR = "audio"
 
@@ -671,8 +667,13 @@ def is_whisper_hallucination(text: str, initial_prompt: str | None = None) -> bo
         norm_text = _normalize_echo_text(cleaned)
         norm_prompt = _normalize_echo_text(initial_prompt)
         if norm_text and norm_prompt:
-            # Prompt leakage: Whisper repeats the tail of initial_prompt on silence/noise
-            if len(norm_text.split()) >= 2 and norm_text in norm_prompt:
+            text_tokens = norm_text.split()
+            prompt_tokens = set(norm_prompt.split())
+            # Prompt leakage: Whisper repeats the tail or distorted tokens of initial_prompt
+            if len(text_tokens) >= 2 and norm_text in norm_prompt:
+                return True
+            matched = [tok for tok in text_tokens if tok in prompt_tokens]
+            if len(matched) >= 2 and len(text_tokens) <= 8 and (len(matched) / len(text_tokens)) >= 0.55:
                 return True
     return False
 

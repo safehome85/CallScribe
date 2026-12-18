@@ -153,6 +153,16 @@ class RecordingSession:
 # ---------------------------------------------------------------------------
 
 
+def _find_ffmpeg() -> str | None:
+    found = shutil.which("ffmpeg")
+    if found:
+        return found
+    for candidate in ("/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"):
+        if Path(candidate).is_file():
+            return candidate
+    return None
+
+
 def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -921,7 +931,7 @@ def create_app(
                             return wf.readframes(wf.getnframes())
                 except wave.Error:
                     pass
-            ffmpeg_bin = shutil.which("ffmpeg")
+            ffmpeg_bin = _find_ffmpeg()
             if not ffmpeg_bin:
                 raise RuntimeError("ffmpeg is required to import non-WAV media files")
             cmd = [
@@ -1739,7 +1749,7 @@ def create_app(
                             }
             except wave.Error:
                 pass
-        ffmpeg_bin = shutil.which("ffmpeg")
+        ffmpeg_bin = _find_ffmpeg()
         if not ffmpeg_bin:
             raise RuntimeError("ffmpeg is required to retranscribe compressed audio")
         probe = subprocess.run(

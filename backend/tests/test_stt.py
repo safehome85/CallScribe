@@ -475,6 +475,7 @@ def test_is_whisper_hallucination_filters_artifacts_and_prompt_leaks() -> None:
     assert is_whisper_hallucination("Субтитры создавал DimaTorzok", prompt) is True
     assert is_whisper_hallucination("lampaa 0500500500500500500500", prompt) is True
     assert is_whisper_hallucination("Деплой, релиз, созвон, бэклог, спринт", prompt) is True
+    assert is_whisper_hallucination("Zocera, деплой, релиз, позвон, бэклог, спринт", prompt) is True
     assert is_whisper_hallucination("бэклог, спринт", prompt) is True
     # Real sentences containing prompt words should NOT be filtered
     assert is_whisper_hallucination("Давайте перенесём деплой и релиз на пятницу", prompt) is False

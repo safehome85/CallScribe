@@ -44,13 +44,7 @@ class Settings(BaseSettings):
 
     whisper_model: str = Field(default="mlx-community/whisper-large-v3-turbo")
     whisper_language: str = Field(default="auto")
-    whisper_initial_prompt: str = Field(
-        default=(
-            "Сәлем, рахмет, кездесу, тапсырма, дедлайн, "
-            "IT, API, backend, frontend, Kubernetes, Docker, "
-            "деплой, релиз, созвон, бэклог, спринт"
-        )
-    )
+    whisper_initial_prompt: str = Field(default="")
     audio_retention_days: int = Field(default=30)
 
     @field_validator("callscribe_data_dir", mode="before")
