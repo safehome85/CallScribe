@@ -524,8 +524,6 @@ def create_app(
         try:
             pcm = utterance.pcm16
             if getattr(transcriber_obj, "transcribe_fn", None) is None:
-                if getattr(utterance, "channel", None) == "mic":
-                    pcm = denoise_pcm16(pcm)
                 pcm = normalize_pcm16_agc(pcm)
             if allow_cloud:
                 return await asyncio.to_thread(transcriber_obj.transcribe, pcm)

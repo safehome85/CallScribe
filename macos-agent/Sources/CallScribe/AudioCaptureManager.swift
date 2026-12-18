@@ -408,6 +408,9 @@ final class AudioCaptureManager: NSObject {
                 UInt32(MemoryLayout<AudioDeviceID>.size)
             )
         }
+        // Включаем нативный аппаратный DSP macOS (AGC + шумоподавление + эхоподавление),
+        // строго до чтения inputFormat и installTap.
+        try? input.setVoiceProcessingEnabled(true)
         let inputFormat = input.inputFormat(forBus: 0)
         guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else {
             throw CaptureError.engineStartFailed("недоступен входной формат аудио")
