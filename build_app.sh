@@ -67,9 +67,21 @@ cat > "$CONTENTS_DIR/Info.plist" <<EOF
 </plist>
 EOF
 
-# Ad-hoc sign so TCC permissions (Mic / Screen Recording) persist across launches
+# Sign with persistent local certificate if available (preserves TCC permissions across rebuilds),
+# otherwise fall back to ad-hoc signing.
 if command -v codesign >/dev/null 2>&1; then
-  codesign --force --deep --sign - "$APP_DIR"
+  SIGN_ID="${CALLSCRIBE_SIGN_IDENTITY:-}"
+  if [[ -z "$SIGN_ID" ]] && command -v security >/dev/null 2>&1; then
+    if security find-identity -v -p codesigning | grep -q "CallScribe Local Sign"; then
+      SIGN_ID="CallScribe Local Sign"
+    fi
+  fi
+  if [[ -n "$SIGN_ID" ]]; then
+    echo "Signing with certificate: $SIGN_ID"
+    codesign --force --deep --sign "$SIGN_ID" "$APP_DIR"
+  else
+    codesign --force --deep --sign - "$APP_DIR"
+  fi
 fi
 
 echo "[3/3] Done! Launch with:"
