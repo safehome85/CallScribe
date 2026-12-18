@@ -24,6 +24,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import wave
 from collections import deque
 from dataclasses import dataclass, field, replace
@@ -696,9 +697,11 @@ class Transcriber:
         *,
         transcribe_fn: Callable[..., Any] | None = None,
         groq_transcribe_fn: Callable[..., Any] | None = None,
+        parakeet_transcribe_fn: Callable[..., Any] | None = None,
         sample_rate: int = SAMPLE_RATE,
         restrict_languages: bool | None = None,
         stt_provider: str = "local",
+        parakeet_model: str = "mlx-community/parakeet-tdt-0.6b-v3",
         groq_api_key: str = "",
         groq_model: str = "whisper-large-v3",
     ) -> None:
@@ -710,15 +713,18 @@ class Transcriber:
         self.language = language
         self.transcribe_fn = transcribe_fn
         self.groq_transcribe_fn = groq_transcribe_fn
+        self.parakeet_transcribe_fn = parakeet_transcribe_fn
         self.sample_rate = sample_rate
         self.restrict_languages = (
             (transcribe_fn is None) if restrict_languages is None else restrict_languages
         )
         self.stt_provider = (stt_provider or "local").strip().lower()
+        self.parakeet_model = (parakeet_model or "mlx-community/parakeet-tdt-0.6b-v3").strip()
         self.groq_api_key = (groq_api_key or "").strip()
         self.groq_model = (groq_model or "whisper-large-v3").strip()
         self.model_loaded = False
         self._mlx: Any = None
+        self._parakeet: Any = None
 
     @staticmethod
     def _encode_wav_bytes(pcm16_bytes: bytes, sample_rate: int = SAMPLE_RATE) -> bytes:
@@ -784,6 +790,40 @@ class Transcriber:
         self._mlx = module
         return module
 
+    def _import_parakeet(self) -> Any:
+        if self._parakeet is not None:
+            return self._parakeet
+        try:
+            import parakeet_mlx  # noqa: PLC0415
+
+            self._parakeet = parakeet_mlx.from_pretrained(self.parakeet_model)
+            return self._parakeet
+        except Exception as exc:  # pragma: no cover - depends on environment
+            raise TranscriberUnavailableError(
+                "parakeet-mlx unavailable. Install with `uv add --optional mlx parakeet-mlx`."
+            ) from exc
+
+    def _transcribe_via_parakeet(
+        self,
+        pcm16_or_float: bytes | bytearray | memoryview | np.ndarray | Sequence[float],
+    ) -> Any:
+        if isinstance(pcm16_or_float, (bytes, bytearray, memoryview)):
+            pcm_bytes = _coerce_pcm16_bytes(pcm16_or_float)
+        else:
+            arr = self._to_float_audio(pcm16_or_float)
+            pcm_bytes = np.clip(arr * 32767.0, -32768.0, 32767.0).astype("<i2").tobytes()
+        wav_bytes = self._encode_wav_bytes(pcm_bytes, self.sample_rate)
+        if self.parakeet_transcribe_fn is not None:
+            return self.parakeet_transcribe_fn(wav_bytes, model=self.parakeet_model)
+
+        model = self._import_parakeet()
+        with tempfile.NamedTemporaryFile(suffix=".wav", delete=True) as tmp:
+            tmp.write(wav_bytes)
+            tmp.flush()
+            res = model.transcribe(tmp.name)
+        self.model_loaded = True
+        return {"text": getattr(res, "text", "") or "", "language": self.language or "ru"}
+
     def is_available(self) -> bool:
         if self.transcribe_fn is not None:
             return True
@@ -831,6 +871,19 @@ class Transcriber:
         lang = self.language if language is None else language
         if audio.size == 0:
             return TranscriptionResult(text="", language=lang)
+
+        if self.stt_provider == "parakeet":
+            try:
+                raw_pk = self._transcribe_via_parakeet(pcm16)
+                parsed_pk = self._parse_result(raw_pk, lang)
+                if is_whisper_hallucination(parsed_pk.text, prompt):
+                    return TranscriptionResult(text="", language=parsed_pk.language)
+                return parsed_pk
+            except Exception as exc:  # noqa: BLE001 - fallback to local mlx-whisper
+                logger.warning(
+                    "Parakeet STT failed (%s), falling back to local mlx-whisper",
+                    type(exc).__name__,
+                )
 
         use_groq = (
             allow_cloud

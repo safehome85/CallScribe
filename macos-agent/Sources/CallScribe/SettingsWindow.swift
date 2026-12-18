@@ -11,6 +11,7 @@ final class SettingsViewModel: ObservableObject {
     @Published var whisperLanguage = "auto"
     @Published var initialPrompt = ""
     @Published var sttProvider = "local"
+    @Published var parakeetModel = "mlx-community/parakeet-tdt-0.6b-v3"
     @Published var groqSttModel = "whisper-large-v3"
     @Published var groqApiKeyMasked = ""
     @Published var newGroqApiKey = ""
@@ -61,6 +62,7 @@ final class SettingsViewModel: ObservableObject {
             whisperLanguage = dto.whisperLanguage ?? "auto"
             initialPrompt = dto.whisperInitialPrompt
             sttProvider = dto.sttProvider ?? "local"
+            parakeetModel = dto.parakeetModel ?? "mlx-community/parakeet-tdt-0.6b-v3"
             groqSttModel = dto.groqSttModel ?? "whisper-large-v3"
             groqApiKeyMasked = (dto.groqApiKeyConfigured == true) ? (dto.groqApiKeyMasked ?? "") : "Не задан"
             smallBaseUrl = dto.smallBaseUrl
@@ -93,6 +95,7 @@ final class SettingsViewModel: ObservableObject {
                 whisperLanguage: whisperLanguage,
                 whisperInitialPrompt: initialPrompt,
                 sttProvider: sttProvider,
+                parakeetModel: parakeetModel,
                 groqSttModel: groqSttModel,
                 groqApiKey: newGroqApiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : newGroqApiKey,
                 smallBaseUrl: smallBaseUrl,
@@ -199,6 +202,7 @@ struct SettingsView: View {
     private var transcriptionTab: some View {
         Form {
             Picker("Движок STT:", selection: $viewModel.sttProvider) {
+                Text("Parakeet TDT v3 (Быстрый, без галлюцинаций)").tag("parakeet")
                 Text("Локально (mlx-whisper)").tag("local")
                 Text("Groq Cloud (Whisper Large)").tag("groq")
             }
@@ -215,6 +219,9 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
                 SecureField("Новый GROQ_API_KEY (оставьте пустым, чтобы не менять):", text: $viewModel.newGroqApiKey)
+                    .textFieldStyle(.roundedBorder)
+            } else if viewModel.sttProvider == "parakeet" {
+                TextField("Модель Parakeet (MLX):", text: $viewModel.parakeetModel)
                     .textFieldStyle(.roundedBorder)
             } else {
                 TextField("Модель Whisper (MLX):", text: $viewModel.whisperModel)

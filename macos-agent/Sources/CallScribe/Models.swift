@@ -868,6 +868,7 @@ struct AppSettingsDTO: Codable, Equatable {
     var whisperLanguage: String?
     var whisperInitialPrompt: String
     var sttProvider: String?
+    var parakeetModel: String?
     var groqSttModel: String?
     var groqApiKeyConfigured: Bool?
     var groqApiKeyMasked: String?
@@ -884,6 +885,7 @@ struct AppSettingsDTO: Codable, Equatable {
         case whisperLanguage = "whisper_language"
         case whisperInitialPrompt = "whisper_initial_prompt"
         case sttProvider = "stt_provider"
+        case parakeetModel = "parakeet_model"
         case groqSttModel = "groq_stt_model"
         case groqApiKeyConfigured = "groq_api_key_configured"
         case groqApiKeyMasked = "groq_api_key_masked"
@@ -902,6 +904,7 @@ struct UpdateSettingsDTO: Codable {
     var whisperLanguage: String?
     var whisperInitialPrompt: String?
     var sttProvider: String?
+    var parakeetModel: String?
     var groqSttModel: String?
     var groqApiKey: String?
     var smallBaseUrl: String?
@@ -916,6 +919,7 @@ struct UpdateSettingsDTO: Codable {
         case whisperLanguage = "whisper_language"
         case whisperInitialPrompt = "whisper_initial_prompt"
         case sttProvider = "stt_provider"
+        case parakeetModel = "parakeet_model"
         case groqSttModel = "groq_stt_model"
         case groqApiKey = "groq_api_key"
         case smallBaseUrl = "small_base_url"

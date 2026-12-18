@@ -563,3 +563,44 @@ def test_transcriber_groq_and_automatic_local_fallback() -> None:
         }
     )
     assert tr_noisy.transcribe(pcm).text == ""
+
+
+def test_transcriber_parakeet_and_local_fallback():
+    pcm = (np.ones(16000, dtype=np.float32) * 0.25).tobytes()
+    local_calls: list[str] = []
+
+    def fake_local(audio, **kwargs):
+        local_calls.append(kwargs.get("path_or_hf_repo", ""))
+        return {"text": "Локальный фолбэк", "language": "ru", "segments": []}
+
+    parakeet_calls: list[tuple[str, int]] = []
+
+    def fake_parakeet(wav_bytes: bytes, *, model: str):
+        parakeet_calls.append((model, len(wav_bytes)))
+        return {"text": "Привет, это тест Parakeet", "language": "ru"}
+
+    tr = Transcriber(
+        stt_provider="parakeet",
+        parakeet_model="mlx-community/parakeet-tdt-0.6b-v3",
+        transcribe_fn=fake_local,
+        parakeet_transcribe_fn=fake_parakeet,
+    )
+    res = tr.transcribe(pcm)
+    assert res.text == "Привет, это тест Parakeet"
+    assert len(parakeet_calls) == 1
+    assert parakeet_calls[0][0] == "mlx-community/parakeet-tdt-0.6b-v3"
+    assert local_calls == []
+
+    def failing_parakeet(wav_bytes: bytes, *, model: str):
+        raise RuntimeError("parakeet model unavailable")
+
+    tr_fb = Transcriber(
+        stt_provider="parakeet",
+        parakeet_model="mlx-community/parakeet-tdt-0.6b-v3",
+        transcribe_fn=fake_local,
+        parakeet_transcribe_fn=failing_parakeet,
+    )
+    res_fb = tr_fb.transcribe(pcm)
+    assert res_fb.text == "Локальный фолбэк"
+    assert len(local_calls) == 1
+

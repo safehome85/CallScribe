@@ -46,6 +46,7 @@ class Settings(BaseSettings):
     whisper_language: str = Field(default="auto")
     whisper_initial_prompt: str = Field(default="")
     stt_provider: str = Field(default="local")
+    parakeet_model: str = Field(default="mlx-community/parakeet-tdt-0.6b-v3")
     groq_api_key: str = Field(default="")
     groq_stt_model: str = Field(default="whisper-large-v3")
     audio_retention_days: int = Field(default=30)

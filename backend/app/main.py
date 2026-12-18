@@ -121,6 +121,7 @@ class UpdateSettingsRequest(BaseModel):
     whisper_language: str | None = None
     whisper_initial_prompt: str | None = None
     stt_provider: str | None = None
+    parakeet_model: str | None = None
     groq_stt_model: str | None = None
     groq_api_key: str | None = None
     small_base_url: str | None = None
@@ -451,6 +452,7 @@ def create_app(
                 initial_prompt=cfg.whisper_initial_prompt,
                 language=lang_setting,
                 stt_provider=cfg.stt_provider,
+                parakeet_model=cfg.parakeet_model,
                 groq_api_key=cfg.groq_api_key,
                 groq_model=cfg.groq_stt_model,
             )
@@ -1596,6 +1598,7 @@ def create_app(
             "whisper_language": cfg.whisper_language,
             "whisper_initial_prompt": cfg.whisper_initial_prompt,
             "stt_provider": cfg.stt_provider,
+            "parakeet_model": cfg.parakeet_model,
             "groq_stt_model": cfg.groq_stt_model,
             "groq_api_key_configured": cfg.has_groq_api_key,
             "groq_api_key_masked": mask_api_key(cfg.groq_api_key),
@@ -1649,11 +1652,17 @@ def create_app(
 
         if payload.stt_provider is not None and payload.stt_provider.strip():
             prov = payload.stt_provider.strip().lower()
-            if prov in ("local", "groq"):
+            if prov in ("local", "parakeet", "groq"):
                 cfg.stt_provider = prov
                 env_updates["STT_PROVIDER"] = prov
                 if hasattr(app.state.transcriber, "stt_provider"):
                     app.state.transcriber.stt_provider = prov
+
+        if payload.parakeet_model is not None and payload.parakeet_model.strip():
+            cfg.parakeet_model = payload.parakeet_model.strip()
+            env_updates["PARAKEET_MODEL"] = cfg.parakeet_model
+            if hasattr(app.state.transcriber, "parakeet_model"):
+                app.state.transcriber.parakeet_model = cfg.parakeet_model
 
         if payload.groq_stt_model is not None and payload.groq_stt_model.strip():
             cfg.groq_stt_model = payload.groq_stt_model.strip()
