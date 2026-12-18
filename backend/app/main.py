@@ -519,7 +519,7 @@ def create_app(
         return session
 
     async def _transcribe_utterance(
-        utterance: Any, transcriber_obj: Any
+        utterance: Any, transcriber_obj: Any, *, allow_cloud: bool = True
     ) -> Any | None:
         try:
             pcm = utterance.pcm16
@@ -527,7 +527,11 @@ def create_app(
                 if getattr(utterance, "channel", None) == "mic":
                     pcm = denoise_pcm16(pcm)
                 pcm = normalize_pcm16_agc(pcm)
-            return await asyncio.to_thread(transcriber_obj.transcribe, pcm)
+            if allow_cloud:
+                return await asyncio.to_thread(transcriber_obj.transcribe, pcm)
+            return await asyncio.to_thread(
+                lambda: transcriber_obj.transcribe(pcm, allow_cloud=False)
+            )
         except Exception as exc:  # noqa: BLE001 - one bad utterance shouldn't kill WS
             logger.warning(
                 "Transcription failed for %s utterance %d-%d ms: %s",
@@ -599,7 +603,9 @@ def create_app(
     ) -> list[dict[str, Any]]:
         if session.stopped or session.paused:
             return []
-        result = await _transcribe_utterance(partial, app.state.transcriber)
+        result = await _transcribe_utterance(
+            partial, app.state.transcriber, allow_cloud=False
+        )
         if result is None or session.stopped or session.paused:
             return []
         text = (getattr(result, "text", "") or "").strip()

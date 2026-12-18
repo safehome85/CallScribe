@@ -549,3 +549,17 @@ def test_transcriber_groq_and_automatic_local_fallback() -> None:
     )
     res_fb = tr_fb.transcribe(pcm)
     assert res_fb.text == "Локальный фолбэк"
+
+    # allow_cloud=False routes partials locally without calling Groq
+    res_local_only = tr_ok.transcribe(pcm, allow_cloud=False)
+    assert res_local_only.text == "Локальный фолбэк"
+
+    # Low-confidence noise / sneeze segments are suppressed
+    tr_noisy = Transcriber(
+        transcribe_fn=lambda *a, **kw: {
+            "text": "Okay",
+            "language": "en",
+            "segments": [{"text": "Okay", "no_speech_prob": 0.85, "avg_logprob": -1.5}],
+        }
+    )
+    assert tr_noisy.transcribe(pcm).text == ""

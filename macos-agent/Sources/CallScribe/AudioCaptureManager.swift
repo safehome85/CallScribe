@@ -50,7 +50,9 @@ final class Resampler {
             inputStatus.pointee = .haveData
             return input
         }
-        guard status == .haveData, conversionError == nil, output.frameLength > 0 else { return nil }
+        guard status == .haveData || status == .inputRanDry,
+              conversionError == nil,
+              output.frameLength > 0 else { return nil }
         guard let int16Channel = output.int16ChannelData?[0] else { return nil }
         let byteCount = Int(output.frameLength) * MemoryLayout<Int16>.size * Int(outputFormat.channelCount)
         return Data(bytes: int16Channel, count: byteCount)

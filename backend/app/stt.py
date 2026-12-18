@@ -819,6 +819,7 @@ class Transcriber:
         *,
         initial_prompt: str | None = None,
         language: str | None = None,
+        allow_cloud: bool = True,
     ) -> TranscriptionResult:
         """Transcribe PCM16 16 kHz mono audio (or a normalized float array)."""
         if sample_rate != SAMPLE_RATE:
@@ -832,7 +833,8 @@ class Transcriber:
             return TranscriptionResult(text="", language=lang)
 
         use_groq = (
-            self.stt_provider == "groq"
+            allow_cloud
+            and self.stt_provider == "groq"
             and (bool(self.groq_api_key) or self.groq_transcribe_fn is not None)
         )
         if use_groq:
@@ -847,6 +849,11 @@ class Transcriber:
                 ):
                     raw_groq_retry = self._transcribe_via_groq(pcm16, prompt, "ru")
                     parsed_groq = self._parse_result(raw_groq_retry, "ru")
+                if (
+                    parsed_groq.segments
+                    and self._is_low_confidence_noise(parsed_groq.segments)
+                ):
+                    return TranscriptionResult(text="", language=parsed_groq.language)
                 if is_whisper_hallucination(parsed_groq.text, prompt):
                     return TranscriptionResult(text="", language=parsed_groq.language)
                 return parsed_groq
@@ -912,9 +919,29 @@ class Transcriber:
                 )
             parsed = self._parse_result(raw_retry, "ru")
 
+        raw_segments = parsed.segments
+        if raw_segments and self._is_low_confidence_noise(raw_segments):
+            return TranscriptionResult(text="", language=parsed.language)
         if is_whisper_hallucination(parsed.text, prompt):
             return TranscriptionResult(text="", language=parsed.language)
         return parsed
+
+    @staticmethod
+    def _is_low_confidence_noise(segments: list[dict[str, Any]]) -> bool:
+        """Return True when all Whisper segments indicate non-speech/noise (e.g. sneeze)."""
+        checked = 0
+        noisy = 0
+        for seg in segments:
+            no_speech = seg.get("no_speech_prob")
+            avg_logprob = seg.get("avg_logprob")
+            if no_speech is None and avg_logprob is None:
+                continue
+            checked += 1
+            if (no_speech is not None and float(no_speech) >= 0.6) or (
+                avg_logprob is not None and float(avg_logprob) < -1.1
+            ):
+                noisy += 1
+        return checked > 0 and noisy == checked
 
     def transcribe_pcm(
         self,
