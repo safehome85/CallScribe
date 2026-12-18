@@ -1,0 +1,11 @@
+fastapi
+uvicorn[standard]
+websockets
+pydantic>=2.0
+pydantic-settings
+openai
+httpx
+numpy
+pytest
+# Optional real STT on Apple Silicon (not needed for tests):
+# mlx-whisper; sys_platform == "darwin" and platform_machine == "arm64"

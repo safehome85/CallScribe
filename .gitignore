@@ -1,0 +1,41 @@
+# Secrets & environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+
+# macOS
+.DS_Store
+*.swp
+
+# Python / uv / pytest
+backend/.venv/
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Swift / macOS build artifacts
+macos-agent/.build/
+macos-agent/.swiftpm/
+dist/
+*.xcuserstate
+
+# Local runtime data & recordings
+*.db
+*.db-wal
+*.db-shm
+*.sqlite*
+*.m4a
+*.wav
+*.mp3
+*.mp4
+*.log
+raw_audio/
+audio/
+backups/
