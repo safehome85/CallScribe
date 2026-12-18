@@ -120,6 +120,9 @@ class UpdateSettingsRequest(BaseModel):
     whisper_model: str | None = None
     whisper_language: str | None = None
     whisper_initial_prompt: str | None = None
+    stt_provider: str | None = None
+    groq_stt_model: str | None = None
+    groq_api_key: str | None = None
     small_base_url: str | None = None
     small_primary_model: str | None = None
     small_fallback_model: str | None = None
@@ -447,6 +450,9 @@ def create_app(
                 model=cfg.whisper_model,
                 initial_prompt=cfg.whisper_initial_prompt,
                 language=lang_setting,
+                stt_provider=cfg.stt_provider,
+                groq_api_key=cfg.groq_api_key,
+                groq_model=cfg.groq_stt_model,
             )
         )
         app.state.transcriber = stt_engine
@@ -714,6 +720,8 @@ def create_app(
         llm_configured = app.state.llm is not None
         stt_info = {
             "model": cfg.whisper_model,
+            "provider": cfg.stt_provider,
+            "groq_configured": cfg.has_groq_api_key,
             "available": bool(available),
             "loaded": loaded,
             "model_loading": bool(getattr(app.state, "model_loading", False)),
@@ -1583,6 +1591,10 @@ def create_app(
             "whisper_model": cfg.whisper_model,
             "whisper_language": cfg.whisper_language,
             "whisper_initial_prompt": cfg.whisper_initial_prompt,
+            "stt_provider": cfg.stt_provider,
+            "groq_stt_model": cfg.groq_stt_model,
+            "groq_api_key_configured": cfg.has_groq_api_key,
+            "groq_api_key_masked": mask_api_key(cfg.groq_api_key),
             "small_base_url": cfg.small_base_url,
             "small_primary_model": cfg.small_primary_model,
             "small_fallback_model": cfg.small_fallback_model,
@@ -1630,6 +1642,28 @@ def create_app(
             env_updates["WHISPER_INITIAL_PROMPT"] = cfg.whisper_initial_prompt
             if hasattr(app.state.transcriber, "initial_prompt"):
                 app.state.transcriber.initial_prompt = cfg.whisper_initial_prompt
+
+        if payload.stt_provider is not None and payload.stt_provider.strip():
+            prov = payload.stt_provider.strip().lower()
+            if prov in ("local", "groq"):
+                cfg.stt_provider = prov
+                env_updates["STT_PROVIDER"] = prov
+                if hasattr(app.state.transcriber, "stt_provider"):
+                    app.state.transcriber.stt_provider = prov
+
+        if payload.groq_stt_model is not None and payload.groq_stt_model.strip():
+            cfg.groq_stt_model = payload.groq_stt_model.strip()
+            env_updates["GROQ_STT_MODEL"] = cfg.groq_stt_model
+            if hasattr(app.state.transcriber, "groq_model"):
+                app.state.transcriber.groq_model = cfg.groq_stt_model
+
+        if payload.groq_api_key is not None:
+            cleaned_groq = payload.groq_api_key.strip()
+            if cleaned_groq:
+                cfg.groq_api_key = cleaned_groq
+                env_updates["GROQ_API_KEY"] = cleaned_groq
+                if hasattr(app.state.transcriber, "groq_api_key"):
+                    app.state.transcriber.groq_api_key = cleaned_groq
 
         llm_changed = False
         if payload.small_base_url is not None and payload.small_base_url.strip():

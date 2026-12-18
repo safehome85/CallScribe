@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     whisper_model: str = Field(default="mlx-community/whisper-large-v3-turbo")
     whisper_language: str = Field(default="auto")
     whisper_initial_prompt: str = Field(default="")
+    stt_provider: str = Field(default="local")
+    groq_api_key: str = Field(default="")
+    groq_stt_model: str = Field(default="whisper-large-v3")
     audio_retention_days: int = Field(default=30)
 
     @field_validator("callscribe_data_dir", mode="before")
@@ -54,7 +57,7 @@ class Settings(BaseSettings):
             return Path("~/Documents/CallScribe").expanduser()
         return Path(str(value)).expanduser()
 
-    @field_validator("small_api_key", mode="before")
+    @field_validator("small_api_key", "groq_api_key", mode="before")
     @classmethod
     def _strip_api_key(cls, value: object) -> str:
         if value is None:
@@ -65,6 +68,11 @@ class Settings(BaseSettings):
     def has_small_api_key(self) -> bool:
         """True when a non-placeholder API key is configured."""
         return self.small_api_key.strip().lower() not in _PLACEHOLDER_KEYS
+
+    @property
+    def has_groq_api_key(self) -> bool:
+        """True when a non-placeholder Groq API key is configured."""
+        return self.groq_api_key.strip().lower() not in _PLACEHOLDER_KEYS
 
     def model_post_init(self, __context: object) -> None:
         if not self.has_small_api_key:

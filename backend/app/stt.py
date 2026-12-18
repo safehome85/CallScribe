@@ -695,8 +695,12 @@ class Transcriber:
         language: str | None = None,
         *,
         transcribe_fn: Callable[..., Any] | None = None,
+        groq_transcribe_fn: Callable[..., Any] | None = None,
         sample_rate: int = SAMPLE_RATE,
         restrict_languages: bool | None = None,
+        stt_provider: str = "local",
+        groq_api_key: str = "",
+        groq_model: str = "whisper-large-v3",
     ) -> None:
         self.model = model
         self.model_name = model
@@ -705,12 +709,66 @@ class Transcriber:
         )
         self.language = language
         self.transcribe_fn = transcribe_fn
+        self.groq_transcribe_fn = groq_transcribe_fn
         self.sample_rate = sample_rate
         self.restrict_languages = (
             (transcribe_fn is None) if restrict_languages is None else restrict_languages
         )
+        self.stt_provider = (stt_provider or "local").strip().lower()
+        self.groq_api_key = (groq_api_key or "").strip()
+        self.groq_model = (groq_model or "whisper-large-v3").strip()
         self.model_loaded = False
         self._mlx: Any = None
+
+    @staticmethod
+    def _encode_wav_bytes(pcm16_bytes: bytes, sample_rate: int = SAMPLE_RATE) -> bytes:
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(sample_rate)
+            wf.writeframes(pcm16_bytes)
+        return buf.getvalue()
+
+    def _transcribe_via_groq(
+        self,
+        pcm16_or_float: bytes | bytearray | memoryview | np.ndarray | Sequence[float],
+        prompt: str,
+        lang: str | None,
+    ) -> Any:
+        if isinstance(pcm16_or_float, (bytes, bytearray, memoryview)):
+            pcm_bytes = _coerce_pcm16_bytes(pcm16_or_float)
+        else:
+            arr = self._to_float_audio(pcm16_or_float)
+            pcm_bytes = np.clip(arr * 32767.0, -32768.0, 32767.0).astype("<i2").tobytes()
+        wav_bytes = self._encode_wav_bytes(pcm_bytes, self.sample_rate)
+
+        if self.groq_transcribe_fn is not None:
+            return self.groq_transcribe_fn(
+                wav_bytes, model=self.groq_model, prompt=prompt, language=lang
+            )
+
+        import httpx  # noqa: PLC0415
+
+        data: dict[str, str] = {
+            "model": self.groq_model,
+            "response_format": "verbose_json",
+            "temperature": "0",
+        }
+        if lang:
+            data["language"] = lang
+        if prompt.strip():
+            data["prompt"] = prompt.strip()
+
+        response = httpx.post(
+            "https://api.groq.com/openai/v1/audio/transcriptions",
+            headers={"Authorization": f"Bearer {self.groq_api_key}"},
+            data=data,
+            files={"file": ("audio.wav", wav_bytes, "audio/wav")},
+            timeout=30.0,
+        )
+        response.raise_for_status()
+        return response.json()
 
     def _import_mlx(self) -> Any:
         if self._mlx is not None:
@@ -772,6 +830,31 @@ class Transcriber:
         lang = self.language if language is None else language
         if audio.size == 0:
             return TranscriptionResult(text="", language=lang)
+
+        use_groq = (
+            self.stt_provider == "groq"
+            and (bool(self.groq_api_key) or self.groq_transcribe_fn is not None)
+        )
+        if use_groq:
+            try:
+                raw_groq = self._transcribe_via_groq(pcm16, prompt, lang)
+                parsed_groq = self._parse_result(raw_groq, lang)
+                if (
+                    lang is None
+                    and self.restrict_languages
+                    and parsed_groq.language
+                    and parsed_groq.language.lower() not in ALLOWED_AUTO_LANGUAGES
+                ):
+                    raw_groq_retry = self._transcribe_via_groq(pcm16, prompt, "ru")
+                    parsed_groq = self._parse_result(raw_groq_retry, "ru")
+                if is_whisper_hallucination(parsed_groq.text, prompt):
+                    return TranscriptionResult(text="", language=parsed_groq.language)
+                return parsed_groq
+            except Exception as exc:  # noqa: BLE001 - fallback to local mlx-whisper
+                logger.warning(
+                    "Groq STT failed (%s), falling back to local mlx-whisper",
+                    type(exc).__name__,
+                )
 
         fn: Callable[..., Any]
         using_real_backend = False

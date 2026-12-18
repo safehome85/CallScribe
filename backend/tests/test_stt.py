@@ -523,3 +523,29 @@ def test_transcriber_retries_disallowed_auto_language_as_ru() -> None:
     assert calls == [None, "ru"]
     assert res.language == "ru"
     assert res.text == "Привет, проверяем"
+
+
+def test_transcriber_groq_and_automatic_local_fallback() -> None:
+    from app.stt import make_tone_pcm16
+
+    pcm = make_tone_pcm16(400)
+    tr_ok = Transcriber(
+        stt_provider="groq",
+        groq_api_key="gsk_fake",
+        groq_transcribe_fn=lambda wav, **kw: {"text": "Распознано через Groq", "language": "ru"},
+        transcribe_fn=lambda *a, **kw: {"text": "Локальный фолбэк", "language": "ru"},
+    )
+    res_ok = tr_ok.transcribe(pcm)
+    assert res_ok.text == "Распознано через Groq"
+
+    def broken_groq(*args, **kwargs):
+        raise RuntimeError("Groq network timeout")
+
+    tr_fb = Transcriber(
+        stt_provider="groq",
+        groq_api_key="gsk_fake",
+        groq_transcribe_fn=broken_groq,
+        transcribe_fn=lambda *a, **kw: {"text": "Локальный фолбэк", "language": "ru"},
+    )
+    res_fb = tr_fb.transcribe(pcm)
+    assert res_fb.text == "Локальный фолбэк"

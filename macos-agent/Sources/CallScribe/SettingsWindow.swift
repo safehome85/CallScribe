@@ -10,6 +10,10 @@ final class SettingsViewModel: ObservableObject {
     @Published var whisperModel = "mlx-community/whisper-large-v3-turbo"
     @Published var whisperLanguage = "auto"
     @Published var initialPrompt = ""
+    @Published var sttProvider = "local"
+    @Published var groqSttModel = "whisper-large-v3"
+    @Published var groqApiKeyMasked = ""
+    @Published var newGroqApiKey = ""
     @Published var smallBaseUrl = "https://ai.skiftrade.kz/v1"
     @Published var smallPrimaryModel = "vllm/deepseek-latest"
     @Published var smallFallbackModel = "vllm/glm-latest"
@@ -56,6 +60,9 @@ final class SettingsViewModel: ObservableObject {
             whisperModel = dto.whisperModel
             whisperLanguage = dto.whisperLanguage ?? "auto"
             initialPrompt = dto.whisperInitialPrompt
+            sttProvider = dto.sttProvider ?? "local"
+            groqSttModel = dto.groqSttModel ?? "whisper-large-v3"
+            groqApiKeyMasked = (dto.groqApiKeyConfigured == true) ? (dto.groqApiKeyMasked ?? "") : "Не задан"
             smallBaseUrl = dto.smallBaseUrl
             smallPrimaryModel = dto.smallPrimaryModel
             smallFallbackModel = dto.smallFallbackModel
@@ -85,6 +92,9 @@ final class SettingsViewModel: ObservableObject {
                 whisperModel: whisperModel,
                 whisperLanguage: whisperLanguage,
                 whisperInitialPrompt: initialPrompt,
+                sttProvider: sttProvider,
+                groqSttModel: groqSttModel,
+                groqApiKey: newGroqApiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : newGroqApiKey,
                 smallBaseUrl: smallBaseUrl,
                 smallPrimaryModel: smallPrimaryModel,
                 smallFallbackModel: smallFallbackModel,
@@ -93,6 +103,8 @@ final class SettingsViewModel: ObservableObject {
             let updated = try await client.updateSettings(payload)
             apiKeyMasked = updated.smallApiKeyConfigured ? updated.smallApiKeyMasked : "Не задан"
             newApiKey = ""
+            groqApiKeyMasked = (updated.groqApiKeyConfigured == true) ? (updated.groqApiKeyMasked ?? "") : "Не задан"
+            newGroqApiKey = ""
             statusMessage = "Настройки сохранены в .env и применены."
         } catch {
             statusMessage = "Ошибка сохранения: \(error.localizedDescription)"
@@ -186,8 +198,28 @@ struct SettingsView: View {
 
     private var transcriptionTab: some View {
         Form {
-            TextField("Модель Whisper (MLX):", text: $viewModel.whisperModel)
-                .textFieldStyle(.roundedBorder)
+            Picker("Движок STT:", selection: $viewModel.sttProvider) {
+                Text("Локально (mlx-whisper)").tag("local")
+                Text("Groq Cloud (Whisper Large)").tag("groq")
+            }
+            if viewModel.sttProvider == "groq" {
+                Picker("Модель Groq:", selection: $viewModel.groqSttModel) {
+                    Text("whisper-large-v3").tag("whisper-large-v3")
+                    Text("whisper-large-v3-turbo").tag("whisper-large-v3-turbo")
+                }
+                HStack {
+                    Text("Ключ Groq:")
+                    Spacer()
+                    Text(viewModel.groqApiKeyMasked.isEmpty ? "Не задан" : viewModel.groqApiKeyMasked)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                }
+                SecureField("Новый GROQ_API_KEY (оставьте пустым, чтобы не менять):", text: $viewModel.newGroqApiKey)
+                    .textFieldStyle(.roundedBorder)
+            } else {
+                TextField("Модель Whisper (MLX):", text: $viewModel.whisperModel)
+                    .textFieldStyle(.roundedBorder)
+            }
             Picker("Язык распознавания:", selection: $viewModel.whisperLanguage) {
                 Text("Авто (ru / kk / en)").tag("auto")
                 Text("Русский (ru)").tag("ru")
@@ -200,10 +232,10 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
                 TextEditor(text: $viewModel.initialPrompt)
                     .font(.body)
-                    .frame(height: 110)
+                    .frame(height: 80)
                     .border(Color.gray.opacity(0.25))
             }
-            Text("Язык (ru / kk / en) определяется автоматически для каждой реплики.")
+            Text("При сбое Groq STT автоматически переключается на локальный mlx-whisper.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
